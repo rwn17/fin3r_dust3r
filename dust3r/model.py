@@ -17,6 +17,9 @@ from dust3r.patch_embed import get_patch_embed
 import dust3r.utils.path_to_croco  # noqa: F401
 from models.croco import CroCoNet  # noqa
 
+from dust3r.renorm_lora import get_renormalized_peft_model
+from peft import LoraConfig
+
 inf = float('inf')
 
 hf_version_number = huggingface_hub.__version__
@@ -209,3 +212,19 @@ class AsymmetricCroCo3DStereo (
 
         res2['pts3d_in_other_view'] = res2.pop('pts3d')  # predict view2's pts3d in view1's frame
         return res1, res2
+
+    def apply_lora(self, lora_path=None):
+        # LoRA configuration
+        lora_config = LoraConfig(
+            r=8, # LoRA rank
+            lora_alpha=8, # Scaling factor
+            target_modules=["qkv"], # Target only 'qkv' layers
+            lora_dropout=0.1, # Dropout rate
+        )
+
+        for i, block in enumerate(self.enc_blocks):
+            block.attn = get_renormalized_peft_model(block.attn, lora_config)
+
+        print(f"Applied Fin3R renormalized LoRA")
+        if lora_path is not None:
+            self.load_state_dict(torch.load(lora_path), strict=False)
